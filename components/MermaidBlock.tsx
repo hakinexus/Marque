@@ -134,6 +134,7 @@ export function MermaidBlock({ code, theme }: MermaidBlockProps) {
   const copyTimerRef = useRef<number | null>(null);
 
   const cleanCode = code.replace(/\n$/, '').trim();
+  const isEmpty = cleanCode.length === 0;
 
   useEffect(() => {
     return () => {
@@ -144,20 +145,15 @@ export function MermaidBlock({ code, theme }: MermaidBlockProps) {
   }, []);
 
   useEffect(() => {
+    if (isEmpty) return;
+
     let cancelled = false;
     const renderSeq = ++renderCounterRef.current;
 
-    if (!cleanCode) {
-      setSvgHtml('');
-      setError('Empty diagram definition.');
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
     const run = async () => {
+      setLoading(true);
+      setError(null);
+
       try {
         const mermaid = await loadMermaid(theme);
         if (cancelled) return;
@@ -200,7 +196,9 @@ export function MermaidBlock({ code, theme }: MermaidBlockProps) {
       cancelled = true;
       window.clearTimeout(debounceTimer);
     };
-  }, [cleanCode, theme, safeIdBase]);
+  }, [cleanCode, isEmpty, theme, safeIdBase]);
+
+  const effectiveError = isEmpty ? 'Empty diagram definition.' : error;
 
   const handleCopy = useCallback(async () => {
     const ok = await copyPlainText(cleanCode);
@@ -331,14 +329,14 @@ export function MermaidBlock({ code, theme }: MermaidBlockProps) {
         >
           <code>{cleanCode}</code>
         </pre>
-      ) : error ? (
+      ) : effectiveError ? (
         <div
           className="flex items-center justify-between gap-3 px-4 py-5 text-xs"
           style={{ color: 'var(--text-muted)' }}
         >
           <div className="flex items-center gap-2 min-w-0">
             <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">{error}</span>
+            <span className="truncate">{effectiveError}</span>
           </div>
           <button
             type="button"

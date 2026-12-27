@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useRef } from 'react';
+import React, { useMemo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
@@ -18,6 +18,49 @@ import type { CalloutType, FontStyle, ThemeId } from '@/lib/types';
 import { CodeBlock } from './CodeBlock';
 import { MermaidBlock } from './MermaidBlock';
 import { CalloutBlock } from './CalloutBlock';
+
+interface HastNode {
+  type: string;
+  tagName?: string;
+  value?: string;
+  properties?: Record<string, unknown>;
+  children?: HastNode[];
+}
+
+function extractHastText(node: HastNode): string {
+  if (node.type === 'text' && typeof node.value === 'string') return node.value;
+  if (Array.isArray(node.children)) {
+    return node.children.map(extractHastText).join('');
+  }
+  return '';
+}
+
+/**
+ * Pure AST plugin that assigns deterministic GitHub-style slug IDs to H1-H3
+ * headings across both SSR and React Strict Mode client renders.
+ */
+function rehypeHeadingIds() {
+  return (tree: HastNode) => {
+    const nextSlug = createHeadingSlugger();
+    const visit = (node: HastNode) => {
+      if (
+        node.type === 'element' &&
+        (node.tagName === 'h1' || node.tagName === 'h2' || node.tagName === 'h3')
+      ) {
+        const text = extractHastText(node).trim();
+        node.properties = node.properties ?? {};
+        node.properties.id = nextSlug(text);
+        return;
+      }
+      if (Array.isArray(node.children)) {
+        for (const child of node.children) {
+          visit(child);
+        }
+      }
+    };
+    visit(tree);
+  };
+}
 
 // Extend default XSS-safe schema to preserve GFM task lists, math code nodes,
 // heading IDs, table alignments, and fenced language classes before KaTeX/Highlight run.
@@ -76,7 +119,14 @@ function extractCalloutFromBlockquoteChildren(
   if (arr.length === 0) return null;
 
   const first = arr[0];
-  if (!React.isValidElement<{ children?: React.ReactNode }>(first) || first.type !== 'p') {
+  if (!React.isValidElement<{ children?: React.ReactNode; node?: HastNode }>(first)) {
+    return null;
+  }
+
+  // Matches both native <p> elements and react-markdown custom p components
+  const isParagraph =
+    first.type === 'p' || first.props.node?.tagName === 'p';
+  if (!isParagraph) {
     return null;
   }
 
@@ -176,6 +226,7 @@ export interface PreviewPaneProps {
 const REMARK_PLUGINS = [remarkGfm, remarkMath];
 const REHYPE_PLUGINS = [
   [rehypeSanitize, sanitizeSchema],
+  rehypeHeadingIds,
   rehypeKatex,
   [
     rehypeHighlight,
@@ -201,20 +252,12 @@ export const PreviewPane = React.memo(function PreviewPane({
   const safeMarkdown = useMemo(() => balanceUnclosedFences(markdown), [markdown]);
   const isEmpty = markdown.trim().length === 0;
 
-  // Fresh slugger per render so heading IDs match TocDrawer deterministically
-  const sluggerRef = useRef(createHeadingSlugger());
-  sluggerRef.current = createHeadingSlugger();
-
   const components = useMemo<Components>(() => {
     const makeHeading = (Tag: 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6') => {
       return function HeadingComponent({
+        id,
         children,
       }: React.ComponentPropsWithoutRef<typeof Tag>) {
-        const text = extractTextFromChildren(children);
-        const id =
-          Tag === 'h1' || Tag === 'h2' || Tag === 'h3'
-            ? sluggerRef.current(text)
-            : undefined;
         return (
           <Tag id={id} dir="auto">
             {children}
@@ -453,8 +496,7 @@ export const PreviewPane = React.memo(function PreviewPane({
           >
             <ReactMarkdown
               remarkPlugins={REMARK_PLUGINS}
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              rehypePlugins={REHYPE_PLUGINS as any}
+              rehypePlugins={REHYPE_PLUGINS}
               urlTransform={sanitizeUrl}
               components={components}
             >

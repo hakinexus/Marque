@@ -105,51 +105,58 @@ export function MarqueApp() {
 
   // Hydrate saved state from localStorage after mount (prevents SSR hydration mismatches)
   useEffect(() => {
-    try {
-      const savedContent = window.localStorage.getItem(STORAGE_KEYS.content);
-      if (savedContent !== null) {
-        setMarkdown(savedContent);
+    let cancelled = false;
+    queueMicrotask(() => {
+      if (cancelled) return;
+      try {
+        const savedContent = window.localStorage.getItem(STORAGE_KEYS.content);
+        if (savedContent !== null) {
+          setMarkdown(savedContent);
+        }
+
+        const savedTheme = window.localStorage.getItem(STORAGE_KEYS.theme);
+        if (isValidTheme(savedTheme)) {
+          setTheme(savedTheme);
+          applyThemeToDocument(savedTheme);
+        } else {
+          const prefersLight =
+            window.matchMedia?.('(prefers-color-scheme: light)').matches ?? false;
+          const resolved: ThemeId = prefersLight ? 'paper' : 'obsidian';
+          setTheme(resolved);
+          applyThemeToDocument(resolved);
+        }
+
+        const savedFont = window.localStorage.getItem(STORAGE_KEYS.font);
+        if (isValidFont(savedFont)) setFont(savedFont);
+
+        const savedView = window.localStorage.getItem(STORAGE_KEYS.viewMode);
+        if (isValidViewMode(savedView)) setViewMode(savedView);
+
+        const savedMobileView = window.localStorage.getItem(STORAGE_KEYS.mobileMode);
+        if (isValidMobileMode(savedMobileView)) setMobileMode(savedMobileView);
+
+        const savedSplit = window.localStorage.getItem(STORAGE_KEYS.splitRatio);
+        if (savedSplit !== null) {
+          setSplitRatio(clampSplitRatio(Number.parseFloat(savedSplit)));
+        }
+
+        const savedLineNums = window.localStorage.getItem(STORAGE_KEYS.showLineNumbers);
+        if (savedLineNums !== null) setShowLineNumbers(savedLineNums === 'true');
+
+        const savedSync = window.localStorage.getItem(STORAGE_KEYS.syncScroll);
+        if (savedSync !== null) setSyncScroll(savedSync === 'true');
+
+        const savedToolbar = window.localStorage.getItem(STORAGE_KEYS.showEditorToolbar);
+        if (savedToolbar !== null) setShowEditorToolbar(savedToolbar === 'true');
+      } catch {
+        // Ignore storage errors (private mode, restricted iframes)
+      } finally {
+        setHydrated(true);
       }
-
-      const savedTheme = window.localStorage.getItem(STORAGE_KEYS.theme);
-      if (isValidTheme(savedTheme)) {
-        setTheme(savedTheme);
-        applyThemeToDocument(savedTheme);
-      } else {
-        const prefersLight =
-          window.matchMedia?.('(prefers-color-scheme: light)').matches ?? false;
-        const resolved: ThemeId = prefersLight ? 'paper' : 'obsidian';
-        setTheme(resolved);
-        applyThemeToDocument(resolved);
-      }
-
-      const savedFont = window.localStorage.getItem(STORAGE_KEYS.font);
-      if (isValidFont(savedFont)) setFont(savedFont);
-
-      const savedView = window.localStorage.getItem(STORAGE_KEYS.viewMode);
-      if (isValidViewMode(savedView)) setViewMode(savedView);
-
-      const savedMobileView = window.localStorage.getItem(STORAGE_KEYS.mobileMode);
-      if (isValidMobileMode(savedMobileView)) setMobileMode(savedMobileView);
-
-      const savedSplit = window.localStorage.getItem(STORAGE_KEYS.splitRatio);
-      if (savedSplit !== null) {
-        setSplitRatio(clampSplitRatio(Number.parseFloat(savedSplit)));
-      }
-
-      const savedLineNums = window.localStorage.getItem(STORAGE_KEYS.showLineNumbers);
-      if (savedLineNums !== null) setShowLineNumbers(savedLineNums === 'true');
-
-      const savedSync = window.localStorage.getItem(STORAGE_KEYS.syncScroll);
-      if (savedSync !== null) setSyncScroll(savedSync === 'true');
-
-      const savedToolbar = window.localStorage.getItem(STORAGE_KEYS.showEditorToolbar);
-      if (savedToolbar !== null) setShowEditorToolbar(savedToolbar === 'true');
-    } catch {
-      // Ignore storage errors (private mode, restricted iframes)
-    } finally {
-      setHydrated(true);
-    }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   // Persist changes to localStorage after hydration
