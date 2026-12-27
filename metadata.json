@@ -1,0 +1,6 @@
+{
+  "name": "Marque",
+  "description": "A minimalist, privacy-first Markdown editor and live preview crafted for desktop and mobile.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
